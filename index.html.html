@@ -1,0 +1,228 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>로그인</title>
+  <script>
+    const API_BASE = "https://mybackend-oa8i.onrender.com";
+  </script>
+  <style>
+    :root {
+      color-scheme: light;
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      background: #f4f6fb;
+      color: #182033;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      min-height: 100vh;
+      margin: 0;
+      display: grid;
+      place-items: center;
+      padding: 24px;
+      background:
+        radial-gradient(circle at top left, #dbeafe 0, transparent 38%),
+        radial-gradient(circle at bottom right, #ede9fe 0, transparent 38%),
+        #f8fafc;
+    }
+
+    .login-card {
+      width: min(100%, 420px);
+      padding: 36px;
+      border: 1px solid #e2e8f0;
+      border-radius: 20px;
+      background: rgba(255, 255, 255, 0.96);
+      box-shadow: 0 20px 50px rgba(30, 41, 59, 0.12);
+    }
+
+    h1 {
+      margin: 0 0 8px;
+      font-size: 28px;
+      letter-spacing: -0.04em;
+    }
+
+    .description {
+      margin: 0 0 28px;
+      color: #64748b;
+      line-height: 1.6;
+    }
+
+    .field {
+      margin-bottom: 18px;
+    }
+
+    label {
+      display: block;
+      margin-bottom: 8px;
+      font-size: 14px;
+      font-weight: 700;
+    }
+
+    input {
+      width: 100%;
+      padding: 13px 14px;
+      border: 1px solid #cbd5e1;
+      border-radius: 10px;
+      background: #fff;
+      color: #0f172a;
+      font: inherit;
+      outline: none;
+      transition: border-color 0.2s, box-shadow 0.2s;
+    }
+
+    input:focus {
+      border-color: #2563eb;
+      box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.15);
+    }
+
+    button {
+      width: 100%;
+      margin-top: 6px;
+      padding: 13px 16px;
+      border: 0;
+      border-radius: 10px;
+      background: #2563eb;
+      color: #fff;
+      font: inherit;
+      font-weight: 700;
+      cursor: pointer;
+      transition: background 0.2s, transform 0.1s;
+    }
+
+    button:hover:not(:disabled) {
+      background: #1d4ed8;
+    }
+
+    button:active:not(:disabled) {
+      transform: translateY(1px);
+    }
+
+    button:disabled {
+      background: #94a3b8;
+      cursor: wait;
+    }
+
+    #message {
+      min-height: 24px;
+      margin: 18px 0 0;
+      font-size: 14px;
+      line-height: 1.6;
+      white-space: pre-wrap;
+    }
+
+    #message.error {
+      color: #b91c1c;
+    }
+
+    #message.success {
+      color: #047857;
+    }
+
+    #message.pending {
+      color: #475569;
+    }
+  </style>
+</head>
+<body>
+  <main class="login-card">
+    <h1>로그인</h1>
+    <p class="description">계정 정보를 입력해 주세요.</p>
+
+    <form id="login-form">
+      <div class="field">
+        <label for="username">아이디</label>
+        <input id="username" name="username" type="text" autocomplete="username" required>
+      </div>
+
+      <div class="field">
+        <label for="password">비밀번호</label>
+        <input id="password" name="password" type="password" autocomplete="current-password" required>
+      </div>
+
+      <button id="login-button" type="submit">로그인</button>
+      <p id="message" role="status" aria-live="polite"></p>
+    </form>
+  </main>
+
+  <script>
+    const form = document.querySelector("#login-form");
+    const usernameInput = document.querySelector("#username");
+    const passwordInput = document.querySelector("#password");
+    const loginButton = document.querySelector("#login-button");
+    const message = document.querySelector("#message");
+
+    function showMessage(text, state) {
+      message.textContent = text;
+      message.className = state;
+    }
+
+    async function readResponse(response) {
+      const contentType = response.headers.get("content-type") || "";
+
+      if (contentType.includes("application/json")) {
+        return response.json();
+      }
+
+      return response.text();
+    }
+
+    form.addEventListener("submit", async (event) => {
+      event.preventDefault();
+      loginButton.disabled = true;
+      showMessage("요청 중... 서버가 시작될 때 최대 1분 정도 걸릴 수 있습니다.", "pending");
+
+      try {
+        const response = await fetch(`${API_BASE}/login`, {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json"
+          },
+          body: JSON.stringify({
+            username: usernameInput.value,
+            password: passwordInput.value
+          })
+        });
+
+        let data;
+        try {
+          data = await readResponse(response);
+        } catch {
+          data = null;
+        }
+
+        if (response.status === 401) {
+          const detail = data && typeof data === "object" ? data.detail : null;
+          showMessage(detail || "아이디 또는 비밀번호가 올바르지 않습니다.", "error");
+          return;
+        }
+
+        if (response.status === 422) {
+          showMessage("입력값을 확인하세요", "error");
+          return;
+        }
+
+        if (!response.ok) {
+          const detail = data && typeof data === "object" ? data.detail : null;
+          showMessage(detail || `로그인 요청에 실패했습니다. (HTTP ${response.status})`, "error");
+          return;
+        }
+
+        const result = typeof data === "string" ? data : JSON.stringify(data, null, 2);
+        showMessage(result || "로그인에 성공했습니다.", "success");
+      } catch {
+        showMessage(
+          "서버에 연결할 수 없습니다. 인터넷 연결을 확인하고, 서버의 CORS 설정에 이 페이지의 출처가 허용되어 있는지 확인해 주세요.",
+          "error"
+        );
+      } finally {
+        loginButton.disabled = false;
+      }
+    });
+  </script>
+</body>
+</html>
